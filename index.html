@@ -1507,6 +1507,8 @@
             .agent-status { font: 700 10px/1.5 system-ui, sans-serif; color: #e2e8f0; margin-top: 5px; }
             .agent-status b { color: #facc15; }
             .agent-suggest { font: 900 11px/1.5 system-ui, sans-serif; color: #7dd3fc; margin-top: 3px; }
+            .agent-next-count { font: 900 12px/1.5 system-ui, sans-serif; color: #facc15; margin-top: 3px; }
+            .agent-next-count:empty { display: none; }
             .agent-board { margin-top: 5px; font: 700 9.5px/1.7 ui-monospace, Menlo, monospace; color: #94a3b8; border-top: 1px solid rgba(30, 58, 95, .5); padding-top: 4px; }
             .agent-board .agent-row { display: flex; justify-content: space-between; gap: 8px; white-space: nowrap; }
             .agent-board .pos { color: #4ade80; }
@@ -1928,7 +1930,7 @@
                             <div class="agent-flow-log"></div>
                         </div>
                         <div class="agent-status">Đang quét dữ liệu…</div>
-                        <div class="agent-suggest">Kỳ tới: —</div>
+                        <div class="agent-suggest">Kỳ tới: —</div><div class="agent-next-count"></div>
                         <div class="agent-board"></div>
                         <div class="boss-pat-info"></div>
                         <div class="agent-hint">Bật TỰ CƯỢC: agent tự đặt ẢO theo phương pháp đã chọn. Chỉ xem gợi ý thì không cần bật.</div>
@@ -2043,7 +2045,7 @@
                             <div class="agent-flow-log"></div>
                         </div>
                             <div class="agent-status">Đang quét dữ liệu…</div>
-                            <div class="agent-suggest">Kỳ tới: —</div>
+                            <div class="agent-suggest">Kỳ tới: —</div><div class="agent-next-count"></div>
                             <div class="agent-board"></div>
                         <div class="boss-pat-info"></div>
                             <div class="agent-hint">Chỉ tự cược THẬT khi bật TỰ CƯỢC của Agent + có token (bấm 🔑 ở trên để dán token).</div>
@@ -2147,7 +2149,7 @@
                     <button class="dtk-x" id="btnCloseToken" type="button" aria-label="Đóng">✕</button>
                 </div>
                 <input class="dtk-inp" id="tokenInput" type="text" autocomplete="off" spellcheck="false" placeholder="dán token vào đây…">
-                <div class="token-paste-note" style="display:block;height:auto">Lấy token đúng ở trang game: F12 → Application → Local Storage → <b>accessToken</b> (dán cả <b>refreshToken</b> + <b>tokenHeader</b> nếu có, hoặc cả cụm JSON). Đếm ngược chỉ đọc hạn ghi trong token; máy chủ vẫn từ chối nếu token sai loại / của bản game khác tên miền.</div>
+                <div class="token-paste-note" style="display:block;height:auto">Lấy token đúng ở trang game: F12 → Application → Local Storage → <b>accessToken</b> (dán cả <b>refreshToken</b> + <b>tokenHeader</b> nếu có, hoặc cả cụm JSON; dán nguyên cụm <b>Bearer eyJ…</b> cũng được — app tự bỏ tiền tố Bearer). Đếm ngược chỉ đọc hạn ghi trong token; máy chủ vẫn từ chối nếu token sai loại / của bản game khác tên miền.</div>
                 <div class="token-paste-note" id="tokenPasteNote" role="status" aria-live="polite"></div>
                 <div class="dtk-acts">
                     <button class="btn primary dtk-save" id="btnSaveToken" type="button">💾 Lưu</button>
@@ -2163,7 +2165,7 @@
                 //  CẤU HÌNH API (chỉ ĐỌC kết quả để vẽ bảng)
                 // =====================================================================
                 const CFG = {
-                    arOrigin: 'https://373vn.com',
+                    arOrigin: 'https://383vn.com',
                     apiResult: 'https://vn168api.com/api/webapi/GetNoaverageEmerdList',
                     apiIssue: 'https://vn168api.com/api/webapi/GetGameIssue',
                     apiBalance: 'https://vn168api.com/api/webapi/GetBalance',          // SỐ DƯ THẬT trong tài khoản game
@@ -2647,6 +2649,18 @@
                     }, 1000);
                 }
             
+                // Ar-Origin đúng của token: token mới mang claim ArOrigin (vd "383vn.com") — phải gửi đúng
+                // site đã phát hành token đó, gửi origin của site cũ sẽ bị máy chủ từ chối.
+                function tokenArOrigin(tok) {
+                    try {
+                        const p = tokenPayloadOf(tok);
+                        const ao = p && (p.ArOrigin || p.arOrigin || p.ar_origin);
+                        if (ao) return 'https://' + String(ao).replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+                    } catch (e) {}
+                    return '';
+                }
+                function arOriginFor(tok) { return tokenArOrigin(tok) || CFG.arOrigin; }
+
                 // Gia hạn access token bằng refreshToken (gọi RefreshToken của game)
                 async function refreshAccessToken() {
                     const refresh = getRefresh();
@@ -2664,7 +2678,8 @@
                                         'Content-Type': 'application/json;charset=UTF-8',
                                         'Accept': 'application/json, text/plain, */*',
                                         'Authorization': getHeader() + refresh,
-                                        'Ar-Origin': CFG.arOrigin,
+                                        'Ar-Origin': arOriginFor(refresh),
+                                        'X-App-Type': 'PC',
                                         'AR-REAL-IP': ''
                                     },
                                     body: JSON.stringify(body)
@@ -2801,6 +2816,7 @@
                         }
                     } catch (e) {}
                     list.push({ url: 'https://proxy.corsfix.com/?' + url });
+                    list.push({ url: 'https://corsproxy.io/?url=' + encodeURIComponent(url) });
                     return list;
                 }
             
@@ -2817,7 +2833,7 @@
                     const base = {
                         'Content-Type': 'application/json;charset=UTF-8',
                         'Accept': 'application/json, text/plain, */*',
-                        'Ar-Origin': options.origin || CFG.arOrigin,
+                        'Ar-Origin': options.origin || arOriginFor(token),
                         'X-App-Type': 'PC'
                     };
                     const payload = JSON.stringify(body);
@@ -2837,7 +2853,7 @@
                                 let _ao = options.origin || '';
                                 if (!_am || !_ao) { try { if (!_am) _am = localStorage.getItem('vn168_auth_fmt') || ''; if (!_ao) _ao = localStorage.getItem('vn168_auth_origin') || ''; } catch (e) {} }
                                 headers['Authorization'] = _am === 'raw' ? extractToken(token) : (_am === 'bearer' ? 'Bearer ' + extractToken(token) : getHeader() + extractToken(token));
-                                if (_ao) headers['Ar-Origin'] = _ao;
+                                if (_ao && (options.origin || !tokenArOrigin(token))) headers['Ar-Origin'] = _ao;   // token có ArOrigin riêng (vd 383vn) thì tôn trọng nó
                             }
                     for (let i = 0; i < list.length; i++) {
                         let ctrl = null, timer = null;
@@ -2849,8 +2865,20 @@
                             const res = await fetch(list[i].url, { method: 'POST', headers: headers, body: payload, signal: ctrl ? ctrl.signal : undefined });
                             if (timer) clearTimeout(timer);
                             const text = await res.text();
-                            if (res.status === 401 || res.status === 403) throw apiError('auth', 'Token bị từ chối (' + res.status + ').');
-                            if (!res.ok) throw apiError('net', 'Máy chủ trả HTTP ' + res.status + '.');
+                            if (!res.ok && res.status !== 401) {
+                                // HTTP lỗi (403/429/5xx) mà thân KHÔNG phải JSON của API = lỗi của ĐƯỜNG TRUYỀN
+                                // (vd proxy corsfix trả 403, Cloudflare trả HTML) — KHÔNG phải token hỏng:
+                                // thử candidate kế tiếp, chỉ khi hết đường mới báo lỗi này.
+                                let _looksApi = false;
+                                try { const _o = JSON.parse(text); _looksApi = !!(_o && typeof _o === 'object' && ('code' in _o || 'data' in _o || 'Data' in _o)); } catch (e) {}
+                                if (!_looksApi) {
+                                    if (!lastErr) { const _fe = apiError('net', 'Đường truyền trả HTTP ' + res.status + ' (lỗi proxy/mạng, không phải token)'); _fe.apiUrl = url; lastErr = _fe; }
+                                    diag('net thử ' + (i + 1) + '/' + list.length + ': HTTP ' + res.status + ' từ proxy — thử đường kế tiếp');
+                                    continue;
+                                }
+                            }
+                            if (res.status === 401) { const _ae = apiError('auth', 'Token bị từ chối (401).'); _ae.apiUrl = url; _ae.via = list[i].url; throw _ae; }
+                            if (!res.ok) { const _he = apiError('http', 'Máy chủ trả HTTP ' + res.status + ' · ' + text.slice(0, 90).replace(/\s+/g, ' '), res.status); _he.apiUrl = url; throw _he; }
                             let json = null;
                             try {
                                 // JSON.parse làm tròn số kỳ > 2^53, phá STT liên tiếp. Giữ nguyên
@@ -2869,6 +2897,7 @@
                         }
                     }
                     }
+                    if (lastErr && !lastErr.apiUrl) lastErr.apiUrl = url;
                     throw lastErr || apiError('net', 'Không gọi được máy chủ.');
                 }
             
@@ -4074,8 +4103,14 @@
                     try {
                         const pageSize = deepNext ? 200 : 120;      // máy chủ có lúc xếp trang cũ→mới → lấy sâu hơn
                         let got = null, primaryErr = null;
-                        try { got = await fetchLatest(pageSize, deepNext ? 2 : 1, { timeout: 6000 }); }
-                        catch (e) { primaryErr = e; }
+                        if (/github\.io$/.test(location.hostname || '')) {
+                            // Trang GitHub Pages bị máy chủ chính chặn CORS (preflight) → đọc gương trước cho nhanh, đỡ lỗi đỏ.
+                            try { got = await fetchMirrorLatest(); } catch (e) { primaryErr = e; }
+                        }
+                        if (!(got && got.size)) {
+                            try { got = await fetchLatest(pageSize, deepNext ? 2 : 1, { timeout: 6000 }); }
+                            catch (e) { primaryErr = e; }
+                        }
                         if (got && got.size) {
                             const changed = tailMerge(got, false);
                             if (!changed) deepNext = true;          // không thấy kỳ mới → lần sau đọc sâu hơn
@@ -4420,15 +4455,20 @@
                     if (!force && balState.promise) return balState.promise;
                     const run = (async function () {
                         let lastErr = null;
+                            let primaryAuthSeen = false;   // CHỈ máy chủ chính vn168api từ chối (401 / mã 4·10·22) mới khóa token — gương/proxy lỗi thì không
                         try {
                             // token hết hạn (dù chỉ vài giây) mà có refresh token → làm mới ngay
                             if (getRefresh() && tokenLeftMs() <= 5000 && !refreshTokenPromise) {
                                 try { await refreshAccessToken(); } catch (e) {}
                             }
+                            // Các kiểu body như bản trang game chạy được: ký mới {typeId} -> ký mới {} -> body tĩnh gốc trong CFG.payload
+                            // (đúng request bắt được thật) -> không ký {typeId} làm dự phòng cuối như luồng ví cũ.
                             const attempts = [
                                 { body: function () { return signedBody({ typeId: CFG.payload.typeId }); }, opts: { single: true, timeout: 6000 } },
-                                { body: function () { return signedBody({ typeId: CFG.payload.typeId, language: CFG.payload.language }); }, opts: { timeout: 8000 } },
-                                { body: function () { return signedBody({ typeId: CFG.payload.typeId }); }, opts: { timeout: 12000 } }
+                                { body: function () { return signedBody({ typeId: CFG.payload.typeId }); }, opts: { timeout: 8000 } },
+                                { body: function () { return signedBody({}); }, opts: { timeout: 8000 } },
+                                { body: function () { return Object.assign({}, CFG.payload); }, opts: { timeout: 8000 } },
+                                { body: function () { return { typeId: CFG.payload.typeId }; }, opts: { timeout: 8000 } }
                             ];
                             for (let i = 0; i < attempts.length; i++) {
                                 try {
@@ -4441,7 +4481,9 @@
                                     if (code !== undefined && code !== null && Number.isFinite(Number(code))
                                         && Number(code) !== 0 && Number(code) !== 1) {
                                         const m = String((json && (json.msg || json.message)) || ('mã ' + code)).slice(0, 90);
-                                        throw apiError('auth', 'Máy chủ từ chối: ' + m);
+                                        if (Number(code) === 3) { lastErr = new Error('Máy chủ báo sai chữ ký (mã 3): ' + m); continue; }
+                                        primaryAuthSeen = true;
+                                        const _ae2 = apiError('auth', 'Máy chủ từ chối: ' + m); _ae2.apiUrl = CFG.apiBalance; _ae2.code = Number(code); throw _ae2;
                                     }
                                     const amount = balFromJson(json);
                                     if (!isFinite(amount)) { lastErr = new Error('máy chủ trả số dư rỗng'); continue; }
@@ -4452,51 +4494,59 @@
                                     return amount;
                                 } catch (e) {
                                     lastErr = e;
-                                    if (e && e.kind === 'auth') break;             // token sai hẳn → thử đường khác cũng vô ích
+                                    if (e && e.kind === 'auth') { primaryAuthSeen = true; break; }   // máy chủ CHÍNH từ chối token (attempts chỉ gọi vn168api) -> dừng, vẫn dò Authorization ở dưới
                                 }
                             }
-                            if (lastErr && lastErr.kind === 'auth') {
-                                // Token bị từ chối theo kiểu Authorization mặc định → thử các kiểu khác,
-                                // kiểu nào máy chủ chấp nhận thì nhớ lại (vn168_auth_fmt / vn168_auth_origin).
+                            {
+                                // Dò các kiểu Authorization: trên máy chủ chính khi bị từ chối,
+                                // và trên máy chủ gương (từ GitHub Pages máy chủ chính bị chặn CORS nên phải dò ở gương).
                                 let curFmt = '';
                                 let curOrg = '';
                                 try { curFmt = localStorage.getItem('vn168_auth_fmt') || ''; curOrg = localStorage.getItem('vn168_auth_origin') || ''; } catch (e) {}
-                                const variants = [];
-                                if (!(curFmt === 'bearer' || (!curFmt && getHeader() === 'Bearer '))) variants.push({ m: 'bearer' });
-                                if (curFmt !== 'raw') variants.push({ m: 'raw' });
-                                if (curOrg !== 'https://dmfirst1.com') variants.push({ m: 'bearer', o: 'https://dmfirst1.com' });
-                                for (let vi = 0; vi < variants.length; vi++) {
-                                    const vv = variants[vi];
+                                const hdrIsBearer = getHeader() === 'Bearer ';
+                                const authSeen = !!(lastErr && lastErr.kind === 'auth');
+                                const mirrorBal = 'https://api.dmfirst9api.com/api/webapi/GetBalance';
+                                const probes = [];
+                                if (authSeen) {
+                                    if (!(curFmt === 'bearer' || (!curFmt && hdrIsBearer))) probes.push({ u: CFG.apiBalance, m: 'bearer' });
+                                    if (curFmt !== 'raw') probes.push({ u: CFG.apiBalance, m: 'raw' });
+                                    if (curOrg !== 'https://dmfirst1.com') probes.push({ u: CFG.apiBalance, m: 'bearer', o: 'https://dmfirst1.com' });
+                                }
+                                probes.push({ u: mirrorBal, m: 'hdr', o: 'https://dmfirst1.com' });
+                                if (!(curFmt === 'bearer' || (!curFmt && hdrIsBearer))) probes.push({ u: mirrorBal, m: 'bearer', o: 'https://dmfirst1.com' });
+                                if (curFmt !== 'raw') probes.push({ u: mirrorBal, m: 'raw', o: 'https://dmfirst1.com' });
+                                for (let vi = 0; vi < probes.length; vi++) {
+                                    const vv = probes[vi];
                                     try {
                                         const o2 = { single: true, timeout: 6000, authMode: vv.m };
                                         if (vv.o) o2.origin = vv.o;
-                                        const json2 = await apiPost(CFG.apiBalance, signedBody({ typeId: CFG.payload.typeId }), undefined, o2);
+                                        const json2 = await apiPost(vv.u, signedBody({ typeId: CFG.payload.typeId }), undefined, o2);
                                         const code2 = json2 && (json2.code !== undefined ? json2.code : json2.Code);
-                                        if (code2 !== undefined && code2 !== null && Number.isFinite(Number(code2)) && Number(code2) !== 0 && Number(code2) !== 1) continue;
+                                        if (code2 !== undefined && code2 !== null && Number.isFinite(Number(code2)) && Number(code2) !== 0 && Number(code2) !== 1) { if (vv.u === CFG.apiBalance && (Number(code2) === 4 || Number(code2) === 10 || Number(code2) === 22)) primaryAuthSeen = true; continue; }
                                         const amount2 = balFromJson(json2);
                                         if (!isFinite(amount2)) continue;
-                                        try { localStorage.setItem('vn168_auth_fmt', vv.m); if (vv.o) localStorage.setItem('vn168_auth_origin', vv.o); } catch (e) {}
+                                        try {
+                                            if (vv.m === 'bearer') localStorage.setItem('vn168_auth_fmt', 'bearer');
+                                            else if (vv.m === 'raw') localStorage.setItem('vn168_auth_fmt', 'raw');
+                                            else localStorage.removeItem('vn168_auth_fmt');
+                                            if (vv.u === CFG.apiBalance && vv.o) localStorage.setItem('vn168_auth_origin', vv.o);
+                                        } catch (e) {}
                                         if (vv.m === 'bearer' && getHeader() !== 'Bearer ') { memoryTokenHeader = 'Bearer '; try { localStorage.setItem(LS_HEADER, 'Bearer '); } catch (e) {} }
                                         balState.value = amount2; balState.at = Date.now(); balState.err = ''; balState.authDead = '';
                                         betSetBal(betFmt(amount2) + 'đ', 'ok');
                                         try { balShowChange(amount2); } catch (e) {}
                                         try { stCheck(); } catch (e) {}
                                         return amount2;
-                                    } catch (e) { lastErr = e; }
+                                    } catch (e) { lastErr = e; if (e && e.kind === 'auth' && vv.u === CFG.apiBalance) primaryAuthSeen = true; }
                                 }
                             }
-                            try {
-                                const mj = await apiPost('https://api.dmfirst9api.com/api/webapi/GetBalance', signedBody({ typeId: CFG.payload.typeId }), '', { origin: 'https://dmfirst1.com', timeout: 8000 });
-                                const ma = balFromJson(mj);
-                                if (isFinite(ma)) { balState.value = ma; balState.at = Date.now(); balState.err = ''; balState.authDead = ''; betSetBal(betFmt(ma) + 'đ', 'ok'); try { balShowChange(ma); } catch (e) {} try { stCheck(); } catch (e) {} return ma; }
-                            } catch (e) {}
                             throw lastErr || new Error('không đọc được số dư');
                         } catch (e) {
                             const msg = (e && (e.message || e.kind)) || 'lỗi';
                             balState.err = msg;
                             // giữ số dư cũ (nếu có) và nói rõ đang cũ, thay vì xoá trắng thành «?»
                             const isAuth = (e && e.kind === 'auth');
-                            if (isAuth) {
+                            if (isAuth && primaryAuthSeen) {
                                 // token sai/hết hạn → thử tự gia hạn 1 lần rồi mới báo
                                 const tokBefore = getToken();
                                 let didRefresh = false;
@@ -4504,7 +4554,15 @@
                                 if (!didRefresh || getToken() === tokBefore) balState.authDead = getToken();   // khóa token hiện tại → dừng gọi lại tới khi dán token khác (chống spam khi gia hạn cũng bị từ chối)
                                 if (isFinite(balState.value)) betSetBal(betFmt(balState.value) + 'đ (cũ)', 'warn');
                                 else betSetBal('⚠ token bị từ chối', 'warn');
-                                betBalNote('Token bị từ chối ở mọi kiểu Authorization — ' + msg + ' Hãy dán accessToken MỚI lấy trực tiếp từ trang game (F12 → Application → Local Storage, đúng bản game vn168/dmfirst) rồi bấm 🔑.');
+                                let tokInfo = '';
+                                try { const _pl = tokenPayloadOf(getToken()); if (_pl) { const _iss = _pl.iss || _pl.issuer || ''; const _aud = _pl.aud || ''; if (_iss || _aud) tokInfo = ' Token thuộc hệ thống ' + (_iss ? ('iss=' + _iss) : '') + (_aud ? (' aud=' + _aud) : '') + ' — app chỉ gọi vn168api/dmfirst9api, token của bản game khác sẽ bị từ chối.'; } } catch (e) {}
+                                betBalNote('Token bị từ chối ở mọi kiểu Authorization — ' + msg + tokInfo + ' Hãy dán accessToken MỚI lấy trực tiếp từ trang game (F12 → Application → Local Storage, đúng bản game vn168/dmfirst) rồi bấm 🔑.');
+                            } else if (isAuth) {
+                                // Chỉ GƯƠNG dmfirst9api (401) hoặc proxy/lỗi đường truyền từ chối — máy chủ CHÍNH vn168api
+                                // chưa từng từ chối token này -> KHÔNG khóa token, không báo oan "token bị từ chối".
+                                if (isFinite(balState.value)) betSetBal(betFmt(balState.value) + 'đ (cũ)', 'warn');
+                                else betSetBal('—', 'off');
+                                betBalNote('Chưa đọc được số dư từ máy chủ chính (trang này bị chặn CORS/proxy) — gương dmfirst9api không chấp nhận token vn168 (401) nên chưa kết luận token hỏng. Token CHƯA bị khóa; app tự thử lại khi có đường thông (đặt proxy riêng nếu kéo dài): ' + msg);
                             } else if (isFinite(balState.value)) {
                                 betSetBal(betFmt(balState.value) + 'đ (cũ)', 'warn');
                                 betBalNote('Số dư đang là bản cũ (' + msg + ') — sẽ tự đọc lại.');
@@ -5178,7 +5236,7 @@
                         });
                         const res = await apiPost(CFG.apiBet, body, undefined, { single: true }); // KHÔNG thử lại qua proxy: tránh gửi trùng cược
                         const code = (res && (res.code !== undefined ? res.code : res.Code));
-                        if (code === 0 || code === 1) {
+                        if (Number(code) === 0) {   // GameBetting: code 1 = THẤT BẠI (vd 'Balance is not enough' msgCode 142) — chỉ code 0 mới vào lệnh
                             betNote('✔ Đã đặt ' + (c === 'B' ? 'LỚN' : 'NHỎ') + ' · ' + betFmt(betMoney(n))
                                 + 'đ · kỳ ' + info.issue + ' (mã ' + code + ')', 'ok');
                                 try { if (rbAuto) { rbAutoEv.at = 0; rbAutoPaint('✔ đã tự đặt <b>' + (c === 'B' ? 'LỚN' : 'NHỎ') + ' ' + betFmt(betMoney(n)) + 'đ</b> · kỳ …' + String(info.issue).slice(-4), 'ok'); } } catch (e) {}
@@ -6780,7 +6838,7 @@
                         });
                         const res = await apiPost(CFG.apiBet, body);
                         const rc = (res && (res.code !== undefined ? res.code : res.Code));
-                        if (rc === 0 || rc === 1) {
+                        if (Number(rc) === 0) {   // như trên: code 1 không phải thành công
                             placed = true;
                             c.st[i] = 'bet';
                             try { stCommitArm(); } catch (e) {}      // lệnh đầu vào được → chốt mốc
@@ -8788,6 +8846,30 @@
                         agentRingPaint();
                     } catch (e) {}
                 }
+                function agentNextCountPaint() {
+                    // Sau khi thắng đủ trong hàng: đếm ngược tới ô 1 của hàng tiếp theo (lệnh kế tiếp sẽ đặt).
+                    const els = document.querySelectorAll('.agent-next-count');
+                    if (!els.length) return;
+                    let txt = '';
+                    try {
+                        if (bossPlan) {
+                            const nc = bossNextCell();
+                            if (nc && (bossRowWins[nc.groupKey] || 0) >= bossParams.stopWins) {
+                                const per = perRow || 5;
+                                const roundsLeft = Math.max(1, per - nc.col);
+                                const leftNow = (isFinite(clockDeadline) && clockDeadline > Date.now()) ? (clockDeadline - Date.now()) : 0;
+                                let ms = leftNow + (roundsLeft - 1) * (ROUND_MS || 30000);
+                                if (ms < 0) ms = 0;
+                                const ssTotal = Math.ceil(ms / 1000);
+                                const mm = Math.floor(ssTotal / 60);
+                                const sRem = ssTotal % 60;
+                                const tgt = bossNextGroupStart(nc.groupKey);
+                                txt = '⏱ Thắng hàng này rồi — ô 1 hàng tiếp theo (kỳ …' + String(tgt || '').slice(-4) + ') sẽ đặt sau ' + (mm > 0 ? (mm + ' phút ') : '') + String(sRem).padStart(2, '0') + ' giây';
+                            }
+                        }
+                    } catch (e) {}
+                    els.forEach(function (e) { if (e.textContent !== txt) e.textContent = txt; });
+                }
                 function agentAutoBetTick() {
                     // Chạy LIÊN TỤC tới khi người dùng bấm tắt TỰ CƯỢC — không tự dừng theo nhịp.
                     // Đặt hụt (sát giờ đóng, kỳ chưa kịp mở...) thì KHÔNG khóa nhịp: nhịp sau (~0.7s) thử lại ngay.
@@ -10302,7 +10384,7 @@
                     if (dmPending) { dmResolve(dmPending.issue); try { dmWatchdog(); } catch (e) {} }
                     wlTick();
                     try { cntAutoBetTick(); } catch (e) {}
-                    try { agentAutoBetTick(); } catch (e) {}
+                    try { agentAutoBetTick(); } catch (e) {} try { agentNextCountPaint(); } catch (e) {}
                     try { agent4Tick(); } catch (e) {}
                     try { ruleTick(); } catch (e) {}
                     // đếm ngược phải tự chạy: vẽ lại mỗi nhịp (dmWatch gọi 0,7s/lần)
@@ -10374,6 +10456,6 @@
             (function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a632aa826aec03d7',t:'MTc5NjEzNDEyOQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a632aa826aec03d7',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();
         </script>
     <script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a65b837bad2ec7b9',t:'MTc5NjU2MjQ0Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a65b837bad2ec7b9',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a7223d37096690d1',t:'MTc5ODY0NjIzNA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a7223d37096690d1',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a7226952bc2584fa',t:'MTc5ODY0ODA0MQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a7226952bc2584fa',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 
 </html>
