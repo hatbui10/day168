@@ -2510,6 +2510,7 @@
                 function tokenLeftInfo() {
                     const token = getToken();
                     if (!token) return { ms: 0, text: 'chưa có token', kind: 'off' };
+                    try { if (balState.authDead && balState.authDead === token) return { ms: -1, text: '⚠ BỊ TỪ CHỐI', kind: 'err' }; } catch (e) {}
                     const exp = tokenExpMs(token);
                     if (!exp) return { ms: 0, text: 'không đọc được hạn', kind: 'warn' };
                     const ms = exp - Date.now();
@@ -4401,6 +4402,14 @@
                 //       (thẳng 2 kiểu body → proxy), kèm giờ máy chủ lấy luôn từ phản hồi này.
                 async function balFetch(force) {
                     if (!getToken()) { betSetBal('—', 'off'); return NaN; }
+                    if (balState.authDead && balState.authDead === getToken()) {
+                        // token này đã bị máy chủ từ chối (401) — dừng gọi lại để khỏi spam console;
+                        // dán token MỚI (chuỗi khác) sẽ tự thử lại ở nhịp sau.
+                        if (isFinite(balState.value)) betSetBal(betFmt(balState.value) + 'đ (cũ)', 'warn');
+                        else betSetBal('⚠ token bị từ chối', 'warn');
+                        betBalNote('Token đã bị máy chủ từ chối (401) — bấm 🔑 Token dán token MỚI để đọc số dư.');
+                        return NaN;
+                    }
                     if (!force && balState.promise) return balState.promise;
                     const run = (async function () {
                         let lastErr = null;
@@ -4429,7 +4438,7 @@
                                     }
                                     const amount = balFromJson(json);
                                     if (!isFinite(amount)) { lastErr = new Error('máy chủ trả số dư rỗng'); continue; }
-                                    balState.value = amount; balState.at = Date.now(); balState.err = '';
+                                    balState.value = amount; balState.at = Date.now(); balState.err = ''; balState.authDead = '';
                                     betSetBal(betFmt(amount) + 'đ', 'ok');
                                     try { balShowChange(amount); } catch (e) {}
                                     try { stCheck(); } catch (e) {}
@@ -4442,7 +4451,7 @@
                             try {
                                 const mj = await apiPost('https://api.dmfirst9api.com/api/webapi/GetBalance', signedBody({ typeId: CFG.payload.typeId }), '', { origin: 'https://dmfirst1.com', timeout: 8000 });
                                 const ma = balFromJson(mj);
-                                if (isFinite(ma)) { balState.value = ma; balState.at = Date.now(); balState.err = ''; betSetBal(betFmt(ma) + 'đ', 'ok'); try { balShowChange(ma); } catch (e) {} try { stCheck(); } catch (e) {} return ma; }
+                                if (isFinite(ma)) { balState.value = ma; balState.at = Date.now(); balState.err = ''; balState.authDead = ''; betSetBal(betFmt(ma) + 'đ', 'ok'); try { balShowChange(ma); } catch (e) {} try { stCheck(); } catch (e) {} return ma; }
                             } catch (e) {}
                             throw lastErr || new Error('không đọc được số dư');
                         } catch (e) {
@@ -4452,11 +4461,12 @@
                             const isAuth = (e && e.kind === 'auth');
                             if (isAuth) {
                                 // token sai/hết hạn → thử tự gia hạn 1 lần rồi mới báo
+                                const tokBefore = getToken();
                                 try { if (getRefresh() && !refreshTokenPromise) await refreshAccessToken(); } catch (e3) {}
+                                if (getToken() === tokBefore) balState.authDead = tokBefore;   // cùng token cũ → dừng gọi lại tới khi dán token mới
                                 if (isFinite(balState.value)) betSetBal(betFmt(balState.value) + 'đ (cũ)', 'warn');
-                                else betSetBal('—', 'off');
-                                betBalNote('Không đọc được số dư — ' + msg
-                                    + '. Bấm 🔑 Token dán token mới (hoặc chờ app tự gia hạn) rồi thử lại.');
+                                else betSetBal('⚠ token bị từ chối', 'warn');
+                                betBalNote('Token bị máy chủ từ chối — ' + msg + ' Bấm 🔑 Token dán token MỚI để đọc số dư.');
                             } else if (isFinite(balState.value)) {
                                 betSetBal(betFmt(balState.value) + 'đ (cũ)', 'warn');
                                 betBalNote('Số dư đang là bản cũ (' + msg + ') — sẽ tự đọc lại.');
@@ -5270,13 +5280,15 @@
                             + (betPending.side === 'B' ? 'LỚN' : 'NHỎ') + ' ' + betFmt(betMoney(betPending.n)) + 'đ</b>'
                             + ' · chờ kết quả' + (left ? ' sau <b>' + left + 's</b>' : '');
                     } else if (rbAuto) {
-                        const sugEl2 = document.querySelector('.cnt-row[data-alert="1"] .cnt-suggest');
-                        const sugCls2 = sugEl2 ? sugEl2.getAttribute('data-cls') : '';
-                        html = (sugCls2 === 'L' || sugCls2 === 'N')
-                            ? ('⚡ tự động theo gợi ý bảng mẫu: kỳ tới đặt <b>' + (sugCls2 === 'L' ? 'LỚN' : 'NHỎ') + ' ' + betFmt(betMoney(betCur())) + 'đ</b>')
-                            : '⚡ tự động bật — chờ gợi ý bảng mẫu';
+                        let nxR = null;
+                        try { nxR = bossNextSide(); } catch (e) {}
+                        html = nxR
+                            ? ('⚡ Agent: kỳ tới đặt <b>' + (nxR.side === 'L' ? 'LỚN' : 'NHỎ') + ' ' + betFmt(betMoney(betCur())) + 'đ</b> theo mẫu hàng 0')
+                            : '⚡ Agent đang chạy — chờ kỳ tiếp theo (tới khi anh bấm dừng)';
                     } else {
-                        html = 'tự động tắt';
+                        let aoR = false;
+                        try { aoR = !!agentOn; } catch (e) {}
+                        html = aoR ? '⚡ Agent đang chạy — chờ kỳ tiếp theo (tới khi anh bấm dừng)' : 'Agent đang tắt — bật TỰ CƯỢC trong khung 🤖 AGENT để tự đặt';
                     }
                     if (n) { n.innerHTML = html; n.setAttribute('data-kind', fresh ? (rbAutoEv.kind || '') : (rbAuto ? 'ok' : '')); }
                 }
@@ -5370,7 +5382,7 @@
                         rbMark = null;
                         try { wlBetPaint(); } catch (e) {}
                         if (rbAuto) {
-                            rbAutoPaint('⚡ đã bật tự động cược thật theo gợi ý bảng mẫu — có tín hiệu là tự đặt kỳ tới', 'ok');
+                            rbAutoPaint('⚡ Agent đã bật: tự đặt THẬT theo mẫu hàng 0 — có tín hiệu là đặt kỳ tới', 'ok');
                             rbAutoTick();
                         } else {
                             rbAutoPaint('đã tắt tự động', '');
@@ -7291,8 +7303,9 @@
                 }
                 function dmAutoIdleTxt() {
                     if (dmPending) return dmPendingTxt();       // luôn tự đếm ngược
-                    if (!dmAuto) return 'tự động tắt';
-                    return 'tự cược theo quy tắc cũ đã tắt — đặt tay để cược';
+                    let aoD = false;
+                    try { aoD = !!agentOn; } catch (e) {}
+                    return aoD ? 'Agent đang chạy — tự đặt ẢO theo mẫu hàng 0 tới khi bấm dừng' : 'Agent đang tắt — bật TỰ CƯỢC trong khung 🤖 AGENT để tự đặt ẢO';
                 }
                 // ---- LỊCH SỬ CƯỢC ẢO ----
                 function dmHistPaint() {
@@ -7380,14 +7393,15 @@
                             + (dmPending.side === 'S' ? 'NHỎ' : 'LỚN') + '</i> · ô ' + (Number(dmPending.cell) + 1);
                         return;
                     }
-                    const sugEl = document.querySelector('.cnt-row[data-alert="1"] .cnt-suggest');
-                    const sugCls = sugEl ? sugEl.getAttribute('data-cls') : '';
-                    if (sugCls === 'L' || sugCls === 'N') {
-                        el.innerHTML = 'gợi ý bảng mẫu: <i data-s="' + (sugCls === 'L' ? 'big' : 'small') + '">Đánh ' + (sugCls === 'L' ? 'LỚN' : 'NHỎ') + '</i> · tự đặt kỳ tới theo gợi ý';
-                        return;
-                    }
                     if (dmLastResTxt) { el.innerHTML = dmLastResTxt; return; }
-                    el.innerHTML = 'xem <b>khung đếm mẫu 0–9</b> bên dưới · bấm đặt tay <b>LỚN/NHỎ</b> để cược';
+                    try {
+                        const nxH = bossNextSide();
+                        if (nxH) {
+                            el.innerHTML = 'Agent gợi ý: <i data-s="' + (nxH.side === 'L' ? 'big' : 'small') + '">Đánh ' + (nxH.side === 'L' ? 'LỚN' : 'NHỎ') + '</i> · ô ' + (nxH.col + 1) + '/' + (perRow || 5) + ' · bật TỰ CƯỢC để tự đặt';
+                            return;
+                        }
+                    } catch (e) {}
+                    el.innerHTML = 'Agent gợi ý theo mẫu hàng 0 · bật <b>TỰ CƯỢC</b> trong khung 🤖 AGENT để tự đặt, hoặc bấm đặt tay <b>LỚN/NHỎ</b> để cược';
                     return;
                     el.innerHTML = 'quy tắc <b>' + ruleMatch.p + '</b> → đặt <i data-s="' + ruleMatch.side + '">'
                         + wlSideTxt(ruleMatch.side) + '</i> · kỳ rơi <b>ô ' + (idx + 1) + '</b>';
@@ -9945,6 +9959,7 @@
                         const tok = (typeof getToken === 'function') ? getToken() : '';
                         const bal = (isFinite(balState.value) ? balState.value : NaN);
                         if (!tok) { kind = 'err'; text = 'chưa có token'; }
+                        else if (balState.authDead && balState.authDead === tok) { kind = 'err'; text = '⚠ token bị từ chối'; }
                         else if (isFinite(bal)) { kind = 'ok'; text = betFmt(bal) + 'đ thật'; }
                         else { kind = 'warn'; text = 'đang đọc số dư'; }
                         st.setAttribute('data-kind', kind);
@@ -10292,6 +10307,6 @@
             (function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a632aa826aec03d7',t:'MTc5NjEzNDEyOQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a632aa826aec03d7',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();
         </script>
     <script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a65b837bad2ec7b9',t:'MTc5NjU2MjQ0Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a65b837bad2ec7b9',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a722010afe08043e',t:'MTc5ODY0Mzc3MA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a722010afe08043e',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a7221c439ea711e1',t:'MTc5ODY0NDg4NQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a7221c439ea711e1',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 
 </html>
