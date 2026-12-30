@@ -5115,7 +5115,7 @@
                                 ? (ruleMatch.side === 'small' ? 'S' : 'B')
                                 : (wlCellDigit(part.cell) === '0' ? 'S' : 'B');
                             if (c !== expected) { rbAutoPaint('⏳ cửa vừa đổi — chờ đồng bộ.', 'warn'); return; }
-                            if (!rowReserve('real', info.issue)) { rbAuto = false; rbAutoSave(); agentOn = false; try { localStorage.setItem('vn168_agent_on', '0'); } catch (e) {} rbAutoPaint('⛔ Không lưu được trạng thái an toàn — đã tắt tự động.', 'err'); return; }
+                            if (!rowReserve('real', info.issue)) { rbAuto = false; rbAutoSave(); agentOn = false; try { localStorage.setItem('vn168_agent_on', '0'); } catch (e) {} try { bossLog('Boss: TỰ CƯỢC đã tắt để kiểm tra an toàn — bấm TỰ CƯỢC để chạy lại, Agent sẽ đặt liên tục.'); } catch (e) {} rbAutoPaint('⛔ Không lưu được trạng thái an toàn — đã tắt tự động.', 'err'); return; }
                         }
                         try { stArmBeforeBet(); } catch (e) {}      // chốt mốc = số dư ngay trước lệnh đầu
                         betNote('Đang gửi lệnh ' + (c === 'B' ? 'LỚN' : 'NHỎ') + ' · ' + betFmt(betMoney(n)) + 'đ · kỳ ' + info.issue + '…', '');
@@ -5148,7 +5148,7 @@
                             try { betArmClose(betClockInfo || info); } catch (e) {}
                             try { setTimeout(function () { balFetch(true); }, 1200); } catch (e) {}
                         } else {
-                            if (rowAuto) { rowUncertain('real'); rbAuto = false; rbAutoSave(); agentOn = false; try { localStorage.setItem('vn168_agent_on', '0'); } catch (e) {} rbAutoPaint('⛔ Lệnh chưa xác minh — đã tắt tự động. Kiểm tra lịch sử game.', 'err'); }
+                            if (rowAuto) { rowUncertain('real'); rbAuto = false; rbAutoSave(); agentOn = false; try { localStorage.setItem('vn168_agent_on', '0'); } catch (e) {} try { bossLog('Boss: TỰ CƯỢC đã tắt để kiểm tra an toàn — bấm TỰ CƯỢC để chạy lại, Agent sẽ đặt liên tục.'); } catch (e) {} rbAutoPaint('⛔ Lệnh chưa xác minh — đã tắt tự động. Kiểm tra lịch sử game.', 'err'); }
                             st.arm = null;                              // lệnh không vào → chưa chốt mốc
                             const msg = String((res && (res.msg || res.message)) || '').slice(0, 140);
                             betNote('✕ Lệnh không vào: mã ' + code + (msg ? ' · ' + msg : ''), 'err');
@@ -5156,7 +5156,7 @@
                             betBeep(false);
                         }
                     } catch (e) {
-                        if (rowAuto && rowRuns.real.phase === 'sending') { rowUncertain('real'); rbAuto = false; rbAutoSave(); agentOn = false; try { localStorage.setItem('vn168_agent_on', '0'); } catch (e) {} rbAutoPaint('⛔ Mất kết nối khi gửi — kiểm tra lịch sử game, không gửi lại.', 'err'); }
+                        if (rowAuto && rowRuns.real.phase === 'sending') { rowUncertain('real'); rbAuto = false; rbAutoSave(); agentOn = false; try { localStorage.setItem('vn168_agent_on', '0'); } catch (e) {} try { bossLog('Boss: TỰ CƯỢC đã tắt để kiểm tra an toàn — bấm TỰ CƯỢC để chạy lại, Agent sẽ đặt liên tục.'); } catch (e) {} rbAutoPaint('⛔ Mất kết nối khi gửi — kiểm tra lịch sử game, không gửi lại.', 'err'); }
                         const msg = (e && (e.message || e.kind)) || 'lỗi không rõ';
                         betNote('✕ ' + String(msg).slice(0, 160), 'err');
                         betBeep(false);
@@ -5339,13 +5339,13 @@
                 function rbAutoTick() {
                     if (!rbAuto) { try { rbAutoPaint(); } catch (e) {} return; }
                     if (rbAutoBusy() || betChecking) { try { rbAutoPaint(); } catch (e) {} return; }
-                    if (stBlocked()) { rbAuto = false; rbAutoSave(); agentOn = false; try { localStorage.setItem('vn168_agent_on', '0'); } catch (e) {} rbAutoPaint('đã đủ lãi mục tiêu — tắt tự động', 'warn'); return; }
+                    if (stBlocked()) { rbAuto = false; rbAutoSave(); agentOn = false; try { localStorage.setItem('vn168_agent_on', '0'); } catch (e) {} try { bossLog('Boss: TỰ CƯỢC đã tắt để kiểm tra an toàn — bấm TỰ CƯỢC để chạy lại, Agent sẽ đặt liên tục.'); } catch (e) {} rbAutoPaint('đã đủ lãi mục tiêu — tắt tự động', 'warn'); return; }
                     if (!getToken()) { rbAutoPaint('⏸ chờ token — dán token ở nút 🔑 để tự động chạy', 'warn'); return; }
                     // vừa có token → xoá dòng "chờ token" cũ để hiện trạng thái mới
                     if (rbAutoEv.txt && rbAutoEv.txt.indexOf('chờ token') >= 0) rbAutoEv.at = 0;
                     const bal = isFinite(balState.value) ? balState.value : NaN;
                     if (isFinite(bal) && betMoney(betCur()) > bal) {
-                        rbAuto = false; rbAutoSave(); agentOn = false; try { localStorage.setItem('vn168_agent_on', '0'); } catch (e) {}
+                        rbAuto = false; rbAutoSave(); agentOn = false; try { localStorage.setItem('vn168_agent_on', '0'); } catch (e) {} try { bossLog('Boss: TỰ CƯỢC đã tắt để kiểm tra an toàn — bấm TỰ CƯỢC để chạy lại, Agent sẽ đặt liên tục.'); } catch (e) {}
                         rbAutoPaint('số dư không đủ mức ' + betFmt(betMoney(betCur())) + 'đ — tắt tự động', 'err');
                         return;
                     }
@@ -5839,7 +5839,7 @@
                     }
                     if (p.rowAuto) {
                         const handled = rowResolve('real', p.issue, res === 'win');
-                        if (!handled) { rbAuto = false; rbAutoSave(); agentOn = false; try { localStorage.setItem('vn168_agent_on', '0'); } catch (e) {} rbAutoPaint('⛔ Không khớp trạng thái hàng — tắt tự động để kiểm tra.', 'err'); }
+                        if (!handled) { rbAuto = false; rbAutoSave(); agentOn = false; try { localStorage.setItem('vn168_agent_on', '0'); } catch (e) {} try { bossLog('Boss: TỰ CƯỢC đã tắt để kiểm tra an toàn — bấm TỰ CƯỢC để chạy lại, Agent sẽ đặt liên tục.'); } catch (e) {} rbAutoPaint('⛔ Không khớp trạng thái hàng — tắt tự động để kiểm tra.', 'err'); }
                         else {
                             const r = rowRuns.real;
                             if (res === 'win' || r.locked) betSetPick(0, 'Xong hàng → về mức 1');
@@ -7421,11 +7421,11 @@
                     try { localStorage.setItem('vn168_demo_auto', dmAuto ? '1' : '0'); } catch (e) {}
                 }
                 function dmAutoTick() {
-                    if (!dmAuto) return;
+                    dmAuto = false; try { localStorage.removeItem('vn168_demo_auto'); } catch (e) {} return; // quy tắc cũ đã gỡ hẳn — Agent là đường đặt duy nhất
                     if (dmPending || dmBusy) { dmAutoPaint(); return; }
                     if (dmBal < dmStake()) { dmAuto = false; dmAutoSave(); dmAutoPaint('hết tiền ảo — đã tắt tự động', 'err'); return; }
                     dmAuto = false; dmAutoSave();
-                    dmAutoPaint('tự cược theo quy tắc cũ đã tắt — nay tự đặt theo gợi ý bảng mẫu khi có tín hiệu (tab đang mở)', 'warn'); return;
+                    dmAutoPaint('quy tắc cũ đã gỡ — dùng khung AGENT: bật TỰ CƯỢC để Agent đặt liên tục tới khi bấm dừng', 'warn'); return;
                     dmAutoPaint();
                     dmPlace('auto');
                 }
@@ -8516,20 +8516,31 @@
                 }
                 function bossPlanFromGroups(completeDesc, params) {
                     if (completeDesc.length < 2) return null;
-                    const P = completeDesc[0].bits;
+                    const P = completeDesc[0].bits;   // hàng 0 (mới nhất, đủ 5 ô) làm chuẩn
                     let O = '';
                     for (let c = 0; c < P.length; c++) O += (P[c] === '1' ? '0' : '1');
-                    const evIdx = [];
-                    for (let i = completeDesc.length - 1; i >= 0; i--) { if (completeDesc[i].bits === P || completeDesc[i].bits === O) evIdx.push(i); }
-                    if (evIdx.length < 2) return null;
-                    const dists = [];
-                    for (let i = 1; i < evIdx.length; i++) dists.push(evIdx[i - 1] - evIdx[i]);
-                    const last = dists.slice(-params.kDist);
+                    // chuỗi sự kiện theo thời gian cũ → mới; chỉ số i trong completeDesc (0 = mới nhất)
+                    const ev = [];
+                    for (let i = completeDesc.length - 1; i >= 0; i--) {
+                        const b = completeDesc[i].bits;
+                        if (b === P) ev.push({ t: 'P', i: i, g: completeDesc[i] });
+                        else if (b === O) ev.push({ t: 'O', i: i, g: completeDesc[i] });
+                    }
+                    // khoảng cách CHỈ tính từ hàng mẫu P tới hàng đối nghịch O ngay sau nó (cặp sự kiện liên tiếp P→O);
+                    // bỏ qua O→P và các cặp trùng mẫu (P→P / O→O) — đúng định nghĩa đã chốt.
+                    const pairs = [];
+                    for (let j = 0; j + 1 < ev.length; j++) {
+                        if (ev[j].t === 'P' && ev[j + 1].t === 'O') pairs.push({ d: ev[j].i - ev[j + 1].i, p: ev[j].g, o: ev[j + 1].g });
+                    }
+                    if (!pairs.length) return null;
+                    const lastPairs = pairs.slice(-params.kDist);
+                    const last = lastPairs.map(function (x) { return x.d; });
                     let sum = 0; last.forEach(function (x) { sum += x; });
                     const avg = sum / last.length;
                     let W = Math.round(avg); if (W < 1) W = 1; if (W > 20) W = 20;
-                    const evLast = evIdx.slice(-(params.kDist + 1));
-                    return { bits: P, opp: O, W: W, avg: avg, dists: last, pat: completeDesc[0], evGroups: evLast.map(function (i) { return completeDesc[i]; }) };
+                    const evGroups = [];
+                    lastPairs.forEach(function (x) { evGroups.push(x.p); evGroups.push(x.o); });
+                    return { bits: P, opp: O, W: W, avg: avg, dists: last, pat: completeDesc[0], evGroups: evGroups };
                 }
                 // số thắng đã chốt theo từng hàng (giữ qua cả khi Boss lập kế hoạch mới) — thắng đủ thì dừng đúng hàng đó
                 let bossRowWins = {};
@@ -8559,7 +8570,7 @@
                         evStarts: core.evGroups.map(function (g) { return g.start; }),
                         firstBetKey: firstBetKey, patchSeq: bossPatchCount
                     };
-                    bossLog('A1: hàng 0 = ' + bossPlan.bits + ' (đối nghịch ' + bossPlan.opp + ') · TB ' + bossPlan.dists.length + ' khoảng cách = ' + bossPlan.avg.toFixed(1) + ' → dùng mẫu này trong ' + bossPlan.W + ' hàng tới.');
+                    bossLog('A1: hàng 0 = ' + bossPlan.bits + ' làm chuẩn (đối nghịch ' + bossPlan.opp + ') · TB ' + bossPlan.dists.length + ' khoảng cách mẫu→đối nghịch = ' + bossPlan.avg.toFixed(1) + ' → dùng mẫu này trong ' + bossPlan.W + ' hàng tới.');
                     return true;
                 }
                 function bossNextCell() {
@@ -8700,18 +8711,23 @@
                                     const nc0 = bossNextCell();
                                     const rgNow = nc0 ? Math.min(nc0.rg + 1, pl.W) : pl.W;
                                     stEl.innerHTML = 'Boss: k=' + bossParams.kDist + ' · ' + bossStopTxt(bossParams.stopWins) + ' · mẫu đang dùng <button type="button" class="boss-pat' + (bossPatSel ? ' on' : '') + '" data-pat="' + pl.bits + '" title="Bấm: tô vàng hàng gốc + các hàng mốc tính trung bình trên bảng số">' + pl.bits + '</button> (đối nghịch ' + pl.opp + ') · hàng gốc …' + String(pl.patIssues[0] || '').slice(-4) + '–…' + String(pl.patIssues[pl.patIssues.length - 1] || '').slice(-4) + ' · W=' + pl.W + ' hàng · đang hàng ' + rgNow + '/' + pl.W + (pl.patchSeq ? ' · bản vá A3 #' + pl.patchSeq : '');
-                                } else stEl.textContent = 'Boss: chưa lập được kế hoạch (chưa đủ 2 lần gặp mẫu/đối nghịch trên chuỗi liên tiếp) — đứng ngoài.';
+                                } else stEl.textContent = 'Boss: chưa lập được kế hoạch (chưa có cặp hàng-mẫu → hàng-đối-nghịch trong lịch sử) — đứng ngoài tới khi đủ dữ liệu.';
                             }
                             if (sgEl) {
-                                if (!bossPlan) sgEl.textContent = 'A1: chờ đủ dữ liệu để tính khoảng cách…';
+                                if (!bossPlan) sgEl.textContent = 'A1: chờ đủ cặp mẫu→đối nghịch trong lịch sử để tính khoảng cách…';
                                 else {
                                     const pl = bossPlan;
-                                    const head = 'A1: khoảng cách [' + pl.dists.join(', ') + '] TB ' + pl.avg.toFixed(1) + ' → ' + pl.W + ' hàng · ';
-                                    sgEl.innerHTML = head + (nx0 ? ('ô tiếp theo: Đánh <b>' + (nx0.side === 'L' ? 'LỚN' : 'NHỎ') + '</b> (ô ' + (nx0.col + 1) + '/' + (perRow || 5) + ' của hàng …' + String(nx0.groupKey).slice(-4) + ')') : 'hàng này đã thắng đủ — dừng đánh trong hàng, chờ hàng sau.');
+                                    const head = 'A1: khoảng cách mẫu→đối nghịch [' + pl.dists.join(', ') + '] TB ' + pl.avg.toFixed(1) + ' → ' + pl.W + ' hàng · ';
+                                    if (nx0) sgEl.innerHTML = head + ('ô tiếp theo: Đánh <b>' + (nx0.side === 'L' ? 'LỚN' : 'NHỎ') + '</b> (ô ' + (nx0.col + 1) + '/' + (perRow || 5) + ' của hàng …' + String(nx0.groupKey).slice(-4) + ')');
+                                    else {
+                                        const nc1 = bossNextCell();
+                                        const wonRow = !!(nc1 && (bossRowWins[nc1.groupKey] || 0) >= bossParams.stopWins);
+                                        sgEl.textContent = head + (wonRow ? 'hàng này đã THẮNG đủ 1 lần — dừng trong hàng này, sang hàng sau đặt tiếp (Agent vẫn chạy tới khi anh bấm dừng).' : 'đang chờ kỳ tiếp theo để đặt (Agent vẫn chạy tới khi anh bấm dừng).');
+                                    }
                                 }
                             }
                             if (bdEl) {
-                                let h = (bossPlan ? '<div class="boss-dist-note">Khoảng cách = số HÀNG giữa 2 lần liên tiếp mẫu ' + bossPlan.bits + ' (hoặc đối nghịch ' + bossPlan.opp + ') xuất hiện · lấy ' + bossPlan.dists.length + ' khoảng gần nhất · TB ' + bossPlan.avg.toFixed(1) + ' → làm tròn, tối đa 20 hàng. Bấm vào mẫu ở dòng Boss để tô vàng hàng gốc + các hàng mốc trên bảng số.</div>' : '') + '<div class="agent-row"><span>A2 trực tiếp</span><span>đã đặt ' + bossLive.placed + ' lệnh · chốt ' + bossLive.bets + ' (thắng ' + bossLive.wins + ') · lãi <b class="' + (bossLive.profit >= 0 ? 'pos' : 'neg') + '">' + bossProfitTxt(bossLive.profit) + ' đv</b></span></div>';
+                                let h = (bossPlan ? '<div class="boss-dist-note">Khoảng cách = số HÀNG từ hàng mẫu ' + bossPlan.bits + ' tới hàng đối nghịch ' + bossPlan.opp + ' ngay sau nó (hàng 0 làm chuẩn) · lấy ' + bossPlan.dists.length + ' cặp gần nhất · TB ' + bossPlan.avg.toFixed(1) + ' → làm tròn, tối đa 20 hàng. Bấm vào mẫu ở dòng Boss để tô vàng hàng gốc + các hàng mốc trên bảng số.</div>' : '') + '<div class="agent-row"><span>A2 trực tiếp</span><span>đã đặt ' + bossLive.placed + ' lệnh · chốt ' + bossLive.bets + ' (thắng ' + bossLive.wins + ') · lãi <b class="' + (bossLive.profit >= 0 ? 'pos' : 'neg') + '">' + bossProfitTxt(bossLive.profit) + ' đv</b></span></div>';
                                 bossLogArr.forEach(function (s) { h += '<div style="white-space:normal">• ' + s + '</div>'; });
                                 bdEl.innerHTML = h;
                             }
@@ -8720,8 +8736,10 @@
                     } catch (e) {}
                 }
                 function agentAutoBetTick() {
+                    // Chạy LIÊN TỤC tới khi người dùng bấm tắt TỰ CƯỢC — không tự dừng theo nhịp.
+                    // Đặt hụt (sát giờ đóng, kỳ chưa kịp mở...) thì KHÔNG khóa nhịp: nhịp sau (~0.7s) thử lại ngay.
                     try {
-                        if (document.hidden || !agentOn) return;
+                        if (!agentOn) return;
                         bossEnsurePlan();
                         const nx = bossNextSide();
                         if (!nx) return;
@@ -8734,15 +8752,20 @@
                         if (isReal && (!rbAuto || !getToken())) return;
                         const key = target + '|' + sideWord + '|BOSS';
                         if (agentKey === key) return;
-                        agentKey = key;
-                        bossBetLog[target] = { side: nx.side, rowGroup: nx.rowGroup, groupKey: nx.groupKey, planId: bossPlan.id, done: false };
-                        bossLive.placed++;
+                        const rec = { side: nx.side, rowGroup: nx.rowGroup, groupKey: nx.groupKey, planId: bossPlan.id, done: false };
                         if (isReal) {
+                            agentKey = key;   // khóa tạm khi lệnh đang gửi, tránh trùng
                             const pr = betPlace(sideWord, false, true);
-                            if (pr && pr.catch) pr.catch(function () {});
+                            const doneReal = function () {
+                                if (betPending && String(betPending.issue) === target) { bossBetLog[target] = rec; bossLive.placed++; }
+                                else if (agentKey === key) agentKey = '';   // hụt → nhịp sau thử lại liền, không chờ "gợi ý" mới
+                            };
+                            if (pr && pr.then) pr.then(doneReal, doneReal); else doneReal();
                         } else {
-                            if (dmAuto) { dmAuto = false; try { dmAutoSave(); } catch (e) {} }
+                            if (dmAuto) { dmAuto = false; try { localStorage.removeItem('vn168_demo_auto'); } catch (e) {} }
                             dmPlace(sideWord, true);
+                            if (dmPending && String(dmPending.issue) === target) { agentKey = key; bossBetLog[target] = rec; bossLive.placed++; }
+                            // hụt → giữ nguyên agentKey rỗng để nhịp sau thử lại ngay
                         }
                     } catch (e) {}
                 }
@@ -9098,8 +9121,8 @@
                             + tk(bossPatchCount > 0, bossPatchCount > 0 ? ('Đã áp bản vá A3 #' + bossPatchCount + ' (k=' + bossParams.kDist + ')') : 'Áp bản vá A3 khi lãi quá khứ tốt hơn (chưa có)')
                             + tk(bossPlanSeq > 1, 'Lập lại kế hoạch khi hết W hàng' + (bossPlanSeq > 1 ? ' (' + bossPlanSeq + ' lần)' : ''));
                         const tasksA1 = tk(!!bossPlan, 'Lấy hàng 0 → mẫu 0-1' + (bossPlan ? ' ' + bossPlan.bits : ''))
-                            + tk(!!bossPlan && bossPlan.evStarts.length >= 2, 'Tìm các hàng khớp mẫu/đối nghịch' + (bossPlan ? ' (' + bossPlan.evStarts.length + ' hàng mốc)' : ''))
-                            + tk(!!bossPlan, 'Tính TB khoảng cách → W=' + (bossPlan ? bossPlan.W : '—') + ' hàng')
+                            + tk(!!bossPlan && bossPlan.evStarts.length >= 2, 'Tìm các cặp mẫu→đối nghịch liên tiếp' + (bossPlan ? ' (' + bossPlan.evStarts.length + ' hàng trong các cặp đã tính)' : ''))
+                            + tk(!!bossPlan, 'Tính TB khoảng cách mẫu→đối nghịch → W=' + (bossPlan ? bossPlan.W : '—') + ' hàng')
                             + tk(!!nx, nx ? ('Đưa gợi ý: Đánh ' + (nx.side === 'L' ? 'LỚN' : 'NHỎ') + ' ô ' + (nx.col + 1) + '/5 hàng …' + String(nx.groupKey).slice(-4)) : 'Đưa gợi ý ô kế tiếp (chờ hàng mới)');
                         const tasksA2 = tk(!!nx, 'Nhận gợi ý từ Boss/A1')
                             + tk(bossLive.placed > 0, 'Đã đặt cược (' + bossLive.placed + ' lệnh)')
@@ -10269,6 +10292,6 @@
             (function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a632aa826aec03d7',t:'MTc5NjEzNDEyOQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a632aa826aec03d7',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();
         </script>
     <script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a65b837bad2ec7b9',t:'MTc5NjU2MjQ0Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a65b837bad2ec7b9',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a721e394aad8dda1',t:'MTc5ODY0MjU2Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a721e394aad8dda1',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a722010afe08043e',t:'MTc5ODY0Mzc3MA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a722010afe08043e',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 
 </html>
