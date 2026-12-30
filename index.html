@@ -2817,6 +2817,8 @@
                     } catch (e) {}
                     list.push({ url: 'https://proxy.corsfix.com/?' + url });
                     list.push({ url: 'https://corsproxy.io/?url=' + encodeURIComponent(url) });
+                    list.push({ url: 'https://api.codetabs.com/v1/proxy?quest=' + url });
+                    list.push({ url: 'https://test.cors.workers.dev/?' + url });
                     return list;
                 }
             
@@ -2877,7 +2879,17 @@
                                     continue;
                                 }
                             }
-                            if (res.status === 401) { const _ae = apiError('auth', 'Token bị từ chối (401).'); _ae.apiUrl = url; _ae.via = list[i].url; throw _ae; }
+                            if (res.status === 401) {
+                                const _ae = apiError('auth', 'Token bị từ chối (401).'); _ae.apiUrl = url; _ae.via = list[i].url; _ae.viaProxy = list[i].url !== url;
+                                if (list[i].url !== url) {
+                                    // 401 nhận QUA PROXY: proxy có thể đã cắt Authorization nên chưa kết luận token hỏng
+                                    // -> ghi nhận rồi thử đường kế tiếp; chỉ 401 trực tiếp từ máy chủ mới là auth thật.
+                                    if (!lastErr || lastErr.kind !== 'auth') lastErr = _ae;
+                                    diag('401 qua proxy (' + (i + 1) + '/' + list.length + ') — thử đường kế tiếp');
+                                    continue;
+                                }
+                                throw _ae;
+                            }
                             if (!res.ok) { const _he = apiError('http', 'Máy chủ trả HTTP ' + res.status + ' · ' + text.slice(0, 90).replace(/\s+/g, ' '), res.status); _he.apiUrl = url; throw _he; }
                             let json = null;
                             try {
@@ -4461,12 +4473,12 @@
                             if (getRefresh() && tokenLeftMs() <= 5000 && !refreshTokenPromise) {
                                 try { await refreshAccessToken(); } catch (e) {}
                             }
-                            // Các kiểu body như bản trang game chạy được: ký mới {typeId} -> ký mới {} -> body tĩnh gốc trong CFG.payload
-                            // (đúng request bắt được thật) -> không ký {typeId} làm dự phòng cuối như luồng ví cũ.
+                            // Body GetBalance ĐÚNG của client game (ảnh chụp thật): chỉ {language, random, signature, timestamp}
+                            // — KHÔNG typeId. Đưa lên đầu; phía sau mới tới các kiểu dự phòng {typeId}/body tĩnh/không ký.
                             const attempts = [
-                                { body: function () { return signedBody({ typeId: CFG.payload.typeId }); }, opts: { single: true, timeout: 6000 } },
-                                { body: function () { return signedBody({ typeId: CFG.payload.typeId }); }, opts: { timeout: 8000 } },
+                                { body: function () { return signedBody({}); }, opts: { single: true, timeout: 6000 } },
                                 { body: function () { return signedBody({}); }, opts: { timeout: 8000 } },
+                                { body: function () { return signedBody({ typeId: CFG.payload.typeId }); }, opts: { timeout: 8000 } },
                                 { body: function () { return Object.assign({}, CFG.payload); }, opts: { timeout: 8000 } },
                                 { body: function () { return { typeId: CFG.payload.typeId }; }, opts: { timeout: 8000 } }
                             ];
@@ -4494,7 +4506,7 @@
                                     return amount;
                                 } catch (e) {
                                     lastErr = e;
-                                    if (e && e.kind === 'auth') { primaryAuthSeen = true; break; }   // máy chủ CHÍNH từ chối token (attempts chỉ gọi vn168api) -> dừng, vẫn dò Authorization ở dưới
+                                    if (e && e.kind === 'auth') { if (e.via === CFG.apiBalance) primaryAuthSeen = true; break; }   // 401 trực tiếp từ máy chủ chính mới khóa token; 401 qua proxy -> chưa kết luận
                                 }
                             }
                             {
@@ -4537,7 +4549,7 @@
                                         try { balShowChange(amount2); } catch (e) {}
                                         try { stCheck(); } catch (e) {}
                                         return amount2;
-                                    } catch (e) { lastErr = e; if (e && e.kind === 'auth' && vv.u === CFG.apiBalance) primaryAuthSeen = true; }
+                                    } catch (e) { lastErr = e; if (e && e.kind === 'auth' && vv.u === CFG.apiBalance && e.via === vv.u) primaryAuthSeen = true; }
                                 }
                             }
                             throw lastErr || new Error('không đọc được số dư');
@@ -4562,7 +4574,7 @@
                                 // chưa từng từ chối token này -> KHÔNG khóa token, không báo oan "token bị từ chối".
                                 if (isFinite(balState.value)) betSetBal(betFmt(balState.value) + 'đ (cũ)', 'warn');
                                 else betSetBal('—', 'off');
-                                betBalNote('Chưa đọc được số dư từ máy chủ chính (trang này bị chặn CORS/proxy) — gương dmfirst9api không chấp nhận token vn168 (401) nên chưa kết luận token hỏng. Token CHƯA bị khóa; app tự thử lại khi có đường thông (đặt proxy riêng nếu kéo dài): ' + msg);
+                                betBalNote('Chưa đọc được số dư từ máy chủ chính (trang này bị chặn CORS; proxy trả lỗi hoặc cắt mất Authorization nên máy chủ trả 401) — gương dmfirst9api cũng không chấp nhận token vn168 — nên chưa kết luận token hỏng. Token CHƯA bị khóa; app tự thử lại khi có đường thông (đặt proxy riêng nếu kéo dài): ' + msg);
                             } else if (isFinite(balState.value)) {
                                 betSetBal(betFmt(balState.value) + 'đ (cũ)', 'warn');
                                 betBalNote('Số dư đang là bản cũ (' + msg + ') — sẽ tự đọc lại.');
@@ -5221,7 +5233,7 @@
                                 ? (ruleMatch.side === 'small' ? 'S' : 'B')
                                 : (wlCellDigit(part.cell) === '0' ? 'S' : 'B');
                             if (c !== expected) { rbAutoPaint('⏳ cửa vừa đổi — chờ đồng bộ.', 'warn'); return; }
-                            if (!rowReserve('real', info.issue)) { rbAuto = false; rbAutoSave(); agentOn = false; try { localStorage.setItem('vn168_agent_on', '0'); } catch (e) {} try { bossLog('Boss: TỰ CƯỢC đã tắt để kiểm tra an toàn — bấm TỰ CƯỢC để chạy lại, Agent sẽ đặt liên tục.'); } catch (e) {} rbAutoPaint('⛔ Không lưu được trạng thái an toàn — đã tắt tự động.', 'err'); return; }
+                            if (!rowReserve('real', info.issue)) { rbAuto = false; rbAutoSave(); try { bossLog('Boss: cược THẬT đã dừng an toàn (Agent ẢO vẫn chạy) — kiểm tra lịch sử game rồi bật lại cược thật nếu ổn.'); } catch (e) {} rbAutoPaint('⛔ Không lưu được trạng thái an toàn — đã tắt tự động.', 'err'); return; }
                         }
                         try { stArmBeforeBet(); } catch (e) {}      // chốt mốc = số dư ngay trước lệnh đầu
                         betNote('Đang gửi lệnh ' + (c === 'B' ? 'LỚN' : 'NHỎ') + ' · ' + betFmt(betMoney(n)) + 'đ · kỳ ' + info.issue + '…', '');
@@ -5254,7 +5266,7 @@
                             try { betArmClose(betClockInfo || info); } catch (e) {}
                             try { setTimeout(function () { balFetch(true); }, 1200); } catch (e) {}
                         } else {
-                            if (rowAuto) { rowUncertain('real'); rbAuto = false; rbAutoSave(); agentOn = false; try { localStorage.setItem('vn168_agent_on', '0'); } catch (e) {} try { bossLog('Boss: TỰ CƯỢC đã tắt để kiểm tra an toàn — bấm TỰ CƯỢC để chạy lại, Agent sẽ đặt liên tục.'); } catch (e) {} rbAutoPaint('⛔ Lệnh chưa xác minh — đã tắt tự động. Kiểm tra lịch sử game.', 'err'); }
+                            if (rowAuto) { rowUncertain('real'); rbAuto = false; rbAutoSave(); try { bossLog('Boss: cược THẬT đã dừng an toàn (Agent ẢO vẫn chạy) — kiểm tra lịch sử game rồi bật lại cược thật nếu ổn.'); } catch (e) {} rbAutoPaint('⛔ Lệnh chưa xác minh — đã tắt tự động. Kiểm tra lịch sử game.', 'err'); }
                             st.arm = null;                              // lệnh không vào → chưa chốt mốc
                             const msg = String((res && (res.msg || res.message)) || '').slice(0, 140);
                             betNote('✕ Lệnh không vào: mã ' + code + (msg ? ' · ' + msg : ''), 'err');
@@ -5262,7 +5274,7 @@
                             betBeep(false);
                         }
                     } catch (e) {
-                        if (rowAuto && rowRuns.real.phase === 'sending') { rowUncertain('real'); rbAuto = false; rbAutoSave(); agentOn = false; try { localStorage.setItem('vn168_agent_on', '0'); } catch (e) {} try { bossLog('Boss: TỰ CƯỢC đã tắt để kiểm tra an toàn — bấm TỰ CƯỢC để chạy lại, Agent sẽ đặt liên tục.'); } catch (e) {} rbAutoPaint('⛔ Mất kết nối khi gửi — kiểm tra lịch sử game, không gửi lại.', 'err'); }
+                        if (rowAuto && rowRuns.real.phase === 'sending') { rowUncertain('real'); rbAuto = false; rbAutoSave(); try { bossLog('Boss: cược THẬT đã dừng an toàn (Agent ẢO vẫn chạy) — kiểm tra lịch sử game rồi bật lại cược thật nếu ổn.'); } catch (e) {} rbAutoPaint('⛔ Mất kết nối khi gửi — kiểm tra lịch sử game, không gửi lại.', 'err'); }
                         const msg = (e && (e.message || e.kind)) || 'lỗi không rõ';
                         betNote('✕ ' + String(msg).slice(0, 160), 'err');
                         betBeep(false);
@@ -5453,7 +5465,7 @@
                     if (rbAutoEv.txt && rbAutoEv.txt.indexOf('chờ token') >= 0) rbAutoEv.at = 0;
                     const bal = isFinite(balState.value) ? balState.value : NaN;
                     if (isFinite(bal) && betMoney(betCur()) > bal) {
-                        rbAuto = false; rbAutoSave(); agentOn = false; try { localStorage.setItem('vn168_agent_on', '0'); } catch (e) {} try { bossLog('Boss: TỰ CƯỢC đã tắt để kiểm tra an toàn — bấm TỰ CƯỢC để chạy lại, Agent sẽ đặt liên tục.'); } catch (e) {}
+                        rbAuto = false; rbAutoSave(); try { bossLog('Boss: cược THẬT đã dừng an toàn (Agent ẢO vẫn chạy) — kiểm tra lịch sử game rồi bật lại cược thật nếu ổn.'); } catch (e) {}
                         rbAutoPaint('số dư không đủ mức ' + betFmt(betMoney(betCur())) + 'đ — tắt tự động', 'err');
                         return;
                     }
@@ -5484,8 +5496,11 @@
                             rbAutoPaint('đã tắt tự động', '');
                         }
                     });
-                    // Không tự kích hoạt cược thật khi tải lại trang; người dùng chủ động bật.
-                    rbAuto = false; rbAutoSave(); agentOn = false; try { localStorage.setItem('vn168_agent_on', '0'); } catch (e) {}
+                    // Không tự kích hoạt cược THẬT khi tải lại trang; người dùng chủ động bật.
+                    // QUAN TRỌNG: không được đụng agentOn dùng chung — trước đây dòng này ép tắt cả
+                    // Agent ẢO mỗi lần tải lại trang dù người dùng không bấm tắt. Agent chỉ tắt khi
+                    // người dùng bấm TỰ CƯỢC tắt bằng tay (hoặc đủ lãi mục tiêu do người dùng đặt).
+                    rbAuto = false; rbAutoSave();
                     rbAutoPaint();
                     try { setInterval(rbAutoTick, 1200); } catch (e) {}
                     try { setInterval(function () { try { rbAutoPaint(); } catch (e) {} }, 1000); } catch (e) {}
@@ -5947,7 +5962,7 @@
                     }
                     if (p.rowAuto) {
                         const handled = rowResolve('real', p.issue, res === 'win');
-                        if (!handled) { rbAuto = false; rbAutoSave(); agentOn = false; try { localStorage.setItem('vn168_agent_on', '0'); } catch (e) {} try { bossLog('Boss: TỰ CƯỢC đã tắt để kiểm tra an toàn — bấm TỰ CƯỢC để chạy lại, Agent sẽ đặt liên tục.'); } catch (e) {} rbAutoPaint('⛔ Không khớp trạng thái hàng — tắt tự động để kiểm tra.', 'err'); }
+                        if (!handled) { rbAuto = false; rbAutoSave(); try { bossLog('Boss: cược THẬT đã dừng an toàn (Agent ẢO vẫn chạy) — kiểm tra lịch sử game rồi bật lại cược thật nếu ổn.'); } catch (e) {} rbAutoPaint('⛔ Không khớp trạng thái hàng — tắt tự động để kiểm tra.', 'err'); }
                         else {
                             const r = rowRuns.real;
                             if (res === 'win' || r.locked) betSetPick(0, 'Xong hàng → về mức 1');
@@ -10087,6 +10102,7 @@
                         if (!tok) { kind = 'err'; text = 'chưa có token'; }
                         else if (balState.authDead && balState.authDead === tok) { kind = 'err'; text = '⚠ token bị từ chối'; }
                         else if (isFinite(bal)) { kind = 'ok'; text = betFmt(bal) + 'đ thật'; }
+                        else if (balState.err && !balState.promise) { kind = 'warn'; text = 'chưa đọc được số dư'; }
                         else { kind = 'warn'; text = 'đang đọc số dư'; }
                         st.setAttribute('data-kind', kind);
                         st.textContent = text;
@@ -10456,6 +10472,6 @@
             (function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a632aa826aec03d7',t:'MTc5NjEzNDEyOQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a632aa826aec03d7',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();
         </script>
     <script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a65b837bad2ec7b9',t:'MTc5NjU2MjQ0Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a65b837bad2ec7b9',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a7226952bc2584fa',t:'MTc5ODY0ODA0MQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a7226952bc2584fa',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a7228b5bfc911fcd',t:'MTc5ODY0OTQzNQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a7228b5bfc911fcd',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 
 </html>
